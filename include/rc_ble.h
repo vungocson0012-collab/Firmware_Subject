@@ -22,6 +22,16 @@
 //  Lien he: Nguyen Van Quy - 0817 550 271 (Zalo)
 // ============================================================================
 #pragma once
+#include <cstddef>
+#include <cstdint>
 
-void esc_init();
-void esc_write(int m1, int m2, int m3, int m4);
+constexpr size_t BLE_RC_FRAME_LEN = 16;
+constexpr uint8_t BLE_RC_HEADER_1 = 0xAA;
+constexpr uint8_t BLE_RC_HEADER_2 = 0x55;
+
+void rc_init();
+bool rc_update();
+uint32_t rc_last_valid_frame_ms();
+int rc_get_channel(int index);
+void rc_ble_receive(const uint8_t *data, size_t len);
+void rc_ble_disconnect();

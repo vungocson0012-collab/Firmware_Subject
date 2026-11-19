@@ -22,9 +22,6 @@
 //  Lien he: Nguyen Van Quy - 0817 550 271 (Zalo)
 // ============================================================================
 #pragma once
-#include <cstdint>
 
-void rc_init();
-bool rc_update();
-uint32_t rc_last_valid_frame_ms();
-int rc_get_channel(int index);
+void motor_init();
+void motor_write(int m1, int m2, int m3, int m4);

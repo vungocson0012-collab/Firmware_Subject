@@ -14,7 +14,7 @@ SUITES = {
         "high_throttle_transition", "landing_timer", "landing_wrap", "stale_baro",
         "baro_mutex_timeout", "rc_stall", "rc_mutex_timeout", "rc_wrap",
         "no_rc_no_baro", "imu_invalid", "imu_nan", "baro_nan"]),
-    "sbus": ([], ["normal", "startup", "flags", "lost_frame", "payload_header", "partial",
+    "ble_rc": ([], ["normal", "startup", "flags", "lost_frame", "payload_header", "partial",
                   "partial_timeout", "bad_footer", "noise", "wrap", "bounds"]),
     "imu": ([], ["moving_calibration", "stationary_calibration", "noisy_calibration",
                  "accel_motion", "zero_sample", "bus_error", "low_g", "recover_filter"]),

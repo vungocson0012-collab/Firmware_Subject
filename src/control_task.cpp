@@ -31,7 +31,7 @@
 #include "imu_icm20602.h"
 #include "altitude_kf.h"
 #include "pid.h"
-#include "esc_output.h"
+#include "motor_output.h"
 
 static void mode_angle();
 static void mode_alt_hold();
@@ -39,7 +39,7 @@ static void mode_failsafe();
 static void baro_fetch_shared();
 static int rc_switch_position(int ch_value);
 static void rc_fetch_and_map();
-static int mix_to_esc(float duty);
+static int mix_to_motor(float duty);
 static void fault_disarm();
 static float climb_throttle(float setpoint);
 static void telemetry_snapshot();
@@ -49,7 +49,7 @@ static void telemetry_snapshot();
 //
 //  Thứ tự mỗi vòng:
 //     đọc IMU -> ước lượng góc -> gia tốc thẳng đứng -> KF độ cao
-//     -> lệnh tay điều khiển -> arm/mode -> PID -> mixer -> xuất ESC
+//     -> lệnh tay điều khiển -> arm/mode -> PID -> mixer -> xuất Motor PWM
 // ============================================================================
 
 // ---- Trạng thái đo được -----------------------------------------------------
@@ -66,12 +66,12 @@ static float climb_sp_cms;
 // ---- Đầu ra bộ điều khiển ---------------------------------------------------
 // u = tín hiệu điều khiển, ký hiệu chuẩn trong lý thuyết điều khiển
 static float u_roll, u_pitch, u_yaw;
-static float u_throttle = ESC_IDLE;
-static float altitude_throttle = ESC_IDLE;
+static float u_throttle = MOTOR_IDLE;
+static float altitude_throttle = MOTOR_IDLE;
 
-// ---- Đầu ra cuối cùng cho 4 ESC ---------------------------------------------
-static int esc_1, esc_2, esc_3, esc_4;
-static int esc_lim_lo = ESC_IDLE, esc_lim_hi = ESC_IDLE;
+// ---- Đầu ra cuối cùng cho 4 Động cơ -----------------------------------------
+static int motor_1, motor_2, motor_3, motor_4;
+static int motor_lim_lo = MOTOR_IDLE, motor_lim_hi = MOTOR_IDLE;
 
 // ---- Trạng thái bay ---------------------------------------------------------
 static int  rc_ch[17];
@@ -123,8 +123,8 @@ void control_task(void *parameter) {
         std::isfinite(roll_deg) && std::isfinite(pitch_deg);
     if (!imu_ok || !finite_imu) {
       fault_disarm();
-      esc_1 = esc_2 = esc_3 = esc_4 = ESC_IDLE;
-      esc_write(esc_1, esc_2, esc_3, esc_4);
+      motor_1 = motor_2 = motor_3 = motor_4 = MOTOR_IDLE;
+      motor_write(motor_1, motor_2, motor_3, motor_4);
       telemetry_snapshot();
       vTaskDelayUntil(&wake, pdMS_TO_TICKS(PERIOD_CTRL_MS));
       continue;
@@ -159,18 +159,18 @@ void control_task(void *parameter) {
     if (!armed) {
       pid_reset_all();
       u_roll = u_pitch = u_yaw = 0;
-      u_throttle = altitude_throttle = ESC_IDLE;
+      u_throttle = altitude_throttle = MOTOR_IDLE;
     } else {
       if (flight_mode != MODE_ANGLE && (flight_mode != previous_mode || !was_armed)) {
-        altitude_throttle = fmaxf(ESC_MIN_ARMED, fminf(ESC_MAX, u_throttle));
+        altitude_throttle = fmaxf(MOTOR_MIN_ARMED, fminf(MOTOR_MAX, u_throttle));
         const float setpoint = flight_mode == MODE_FAILSAFE ? FAILSAFE_DESCENT_CMS : climb_sp_cms;
-        pid_climb_seed(altitude_throttle - ESC_IDLE, alt_kf_get_climb_cms(), setpoint);
+        pid_climb_seed(altitude_throttle - MOTOR_IDLE, alt_kf_get_climb_cms(), setpoint);
       }
       switch (flight_mode) {
         case MODE_ALT_HOLD: mode_alt_hold(); break;
         case MODE_FAILSAFE: mode_failsafe(); break;
         default:
-          if (rc_ch[CH_THROTTLE] * 0.8f < 830) pid_bleed_integrators();
+          if (rc_ch[CH_THROTTLE] < 1040) pid_bleed_integrators();
           mode_angle();
           break;
       }
@@ -181,20 +181,20 @@ void control_task(void *parameter) {
         !std::isfinite(u_pitch) || !std::isfinite(u_yaw)) fault_disarm();
 
     const bool landing_now = armed && !rc_ok && baro_healthy &&
-        flight_mode == MODE_FAILSAFE && u_throttle <= ESC_MIN_ARMED + 1 &&
+        flight_mode == MODE_FAILSAFE && u_throttle <= MOTOR_MIN_ARMED + 1 &&
         fabsf(alt_kf_get_climb_cms()) < 5.0f;
     if (landing_now) {
       if (!landing_candidate) { landing_candidate = true; landing_since_ms = fc_time_ms(); }
       if (fc_time_ms() - landing_since_ms >= LANDING_CONFIRM_MS) fault_disarm();
     } else landing_candidate = false;
 
-    esc_lim_lo = armed ? ESC_MIN_ARMED : ESC_IDLE;
-    esc_lim_hi = armed ? ESC_MAX : ESC_IDLE;
-    esc_1 = mix_to_esc(u_throttle - u_roll - u_pitch - u_yaw);
-    esc_2 = mix_to_esc(u_throttle + u_roll + u_pitch - u_yaw);
-    esc_3 = mix_to_esc(u_throttle + u_roll - u_pitch + u_yaw);
-    esc_4 = mix_to_esc(u_throttle - u_roll + u_pitch + u_yaw);
-    esc_write(esc_1, esc_2, esc_3, esc_4);
+    motor_lim_lo = armed ? MOTOR_MIN_ARMED : MOTOR_IDLE;
+    motor_lim_hi = armed ? MOTOR_MAX : MOTOR_IDLE;
+    motor_1 = mix_to_motor(u_throttle - u_roll - u_pitch - u_yaw);
+    motor_2 = mix_to_motor(u_throttle + u_roll + u_pitch - u_yaw);
+    motor_3 = mix_to_motor(u_throttle + u_roll - u_pitch + u_yaw);
+    motor_4 = mix_to_motor(u_throttle - u_roll + u_pitch + u_yaw);
+    motor_write(motor_1, motor_2, motor_3, motor_4);
 
     telemetry_snapshot();
     vTaskDelayUntil(&wake, pdMS_TO_TICKS(PERIOD_CTRL_MS));
@@ -208,7 +208,7 @@ void control_task(void *parameter) {
 
 // ANGLE: cần gạt quy định góc nghiêng, thả cần thì drone tự về bằng.
 static void mode_angle() {
-  u_throttle = rc_ch[CH_THROTTLE] * 0.8f;
+  u_throttle = MOTOR_IDLE + (rc_ch[CH_THROTTLE] - 1000) * ((MOTOR_MAX - MOTOR_IDLE) / 1000.0f);
   u_roll  = pid_rate_roll (rate_roll_dps,  pid_tilt_roll (roll_deg,  roll_sp_deg));
   u_pitch = pid_rate_pitch(rate_pitch_dps, pid_tilt_pitch(pitch_deg, pitch_sp_deg));
   u_yaw   = pid_rate_yaw  (rate_yaw_dps,   yaw_rate_sp_dps);
@@ -277,10 +277,10 @@ static void rc_fetch_and_map() {
   climb_sp_cms    = climb_sp_cms    * (1 - a) + ( float(rc_ch[CH_THROTTLE] - 1500) / (500.0f / LIM_CLIMB_RATE_CMS))  * a;
 }
 
-static int mix_to_esc(float duty) {
-  if (!std::isfinite(duty)) return ESC_IDLE;
-  if (duty < esc_lim_lo) return esc_lim_lo;
-  if (duty > esc_lim_hi) return esc_lim_hi;
+static int mix_to_motor(float duty) {
+  if (!std::isfinite(duty)) return MOTOR_IDLE;
+  if (duty < motor_lim_lo) return motor_lim_lo;
+  if (duty > motor_lim_hi) return motor_lim_hi;
   return static_cast<int>(duty);
 }
 
@@ -290,13 +290,13 @@ static void fault_disarm() {
   landing_candidate = false;
   pid_reset_all();
   u_roll = u_pitch = u_yaw = 0;
-  u_throttle = altitude_throttle = ESC_IDLE;
+  u_throttle = altitude_throttle = MOTOR_IDLE;
 }
 
 static float climb_throttle(float setpoint) {
-  const float requested = ESC_IDLE + pid_climb(alt_kf_get_climb_cms(), setpoint);
+  const float requested = MOTOR_IDLE + pid_climb(alt_kf_get_climb_cms(), setpoint);
   if (!std::isfinite(requested)) return requested; // nhánh bảo vệ CTRL sẽ disarm
-  const float target = fmaxf(ESC_MIN_ARMED, fminf(ESC_MAX, requested));
+  const float target = fmaxf(MOTOR_MIN_ARMED, fminf(MOTOR_MAX, requested));
   const float step = ALT_THROTTLE_SLEW_PER_S * DT_CTRL;
   altitude_throttle += fmaxf(-step, fminf(step, target - altitude_throttle));
   return altitude_throttle;
@@ -324,7 +324,7 @@ static void telemetry_snapshot() {
   tlm_acc_x_g = acc_x_g;  tlm_acc_y_g = acc_y_g;  tlm_acc_z_g = acc_z_g;
 
   for (int i = 1; i <= 16; i++) tlm_rc_ch[i] = rc_ch[i];
-  tlm_esc[1] = esc_1;  tlm_esc[2] = esc_2;  tlm_esc[3] = esc_3;  tlm_esc[4] = esc_4;
+  tlm_motor[1] = motor_1;  tlm_motor[2] = motor_2;  tlm_motor[3] = motor_3;  tlm_motor[4] = motor_4;
 
   tlm_flight_mode = flight_mode;
   tlm_armed       = armed;

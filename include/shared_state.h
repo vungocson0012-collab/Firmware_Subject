@@ -46,7 +46,7 @@ extern float tlm_rate_roll_sp_dps, tlm_rate_pitch_sp_dps;
 extern float tlm_alt_cm, tlm_climb_cms, tlm_climb_sp_cms;
 extern float tlm_acc_x_g, tlm_acc_y_g, tlm_acc_z_g;
 extern int   tlm_rc_ch[17];
-extern int   tlm_esc[5];
+extern int   tlm_motor[5];
 extern int   tlm_flight_mode;
 extern bool  tlm_armed, tlm_rc_ok;
 extern uint32_t tlm_loop_us;

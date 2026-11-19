@@ -18,8 +18,8 @@ Dành cho sinh viên và người tự học. Miễn phí, không điều kiện
 | Vi điều khiển | ESP32-WROOM-DA | — |
 | Cảm biến quán tính | ICM-20602 | SPI, 10 MHz |
 | Cảm biến áp suất | BMP388 | I2C |
-| Bộ thu điều khiển | Bất kỳ loại nào ra SBUS | UART2, tín hiệu đảo |
-| Động cơ | 4 ESC, xung PWM chuẩn | LEDC 391 Hz |
+| Bộ thu điều khiển | Bluetooth BLE tích hợp (NimBLE) | GATT `0xFFF0`/`0xFFF1`, bản tin 16 byte |
+| Động cơ | 4 động cơ Coreless qua MOSFET | LEDC PWM 20 kHz, 10-bit |
 
 ## Firmware làm được gì
 
@@ -33,8 +33,8 @@ Chạy trên FreeRTOS, chia hai nhân của ESP32:
 
 | Tác vụ | Nhân | Nhịp | Việc |
 |---|---|---|---|
-| `control_task` | 1 | 500 Hz | IMU, ước lượng góc, Kalman độ cao, PID, xuất ESC |
-| `rc_task` | 0 | 500 Hz | Giải mã SBUS |
+| `control_task` | 1 | 500 Hz | IMU, ước lượng góc, Kalman độ cao, PID, xuất PWM motor |
+| `rc_task` | 0 | 500 Hz | Giải mã bản tin điều khiển BLE 16 byte |
 | `baro_task` | 0 | 100 Hz | Đọc BMP388, in dữ liệu gỡ lỗi |
 
 Nhân 1 chỉ chạy vòng điều khiển, không chia sẻ với việc gì khác.
@@ -68,7 +68,7 @@ thêm `--upload-port <cổng USB>` vào lệnh upload.
 `platformio.ini` ghim platform `espressif32@6.9.0` với framework `espidf`
 (ESP-IDF 5.3.1). Không dùng Arduino core hoặc BasicLinearAlgebra.
 Điểm khởi động là `extern "C" void app_main()` trong `src/main.cpp`.
-SPI, I2C, UART SBUS và PWM ESC dùng driver ESP-IDF; Kalman 2 trạng thái dùng
+SPI, I2C, BLE NimBLE và PWM LEDC dùng driver ESP-IDF; Kalman 2 trạng thái dùng
 các phương trình ma trận khai triển trực tiếp.
 
 Board `esp32dev`, flash **4 MB QIO 80 MHz**, CPU **240 MHz** dành cho
@@ -109,8 +109,8 @@ Fw_Subject/
 │   ├── baro_bmp388.cpp          driver áp suất qua I2C
 │   ├── altitude_kf.cpp         Kalman độ cao và tốc độ lên xuống
 │   ├── pid.cpp                 PID xếp tầng
-│   ├── rc_sbus.cpp             giải mã SBUS
-│   └── esc_output.cpp          xuất PWM cho 4 ESC
+│   ├── rc_ble.cpp              thu nhận BLE NimBLE & giải mã bản tin 16 byte
+│   └── motor_output.cpp        xuất PWM 20 kHz cho 4 động cơ Coreless
 ├── CODE_FC/                    tài liệu Word của bản sketch cũ
 ├── Tài liệu kèm theo/          hướng dẫn, sơ đồ lắp, danh sách linh kiện
 └── driver esp32/               driver USB CP210x cho Windows
@@ -154,10 +154,10 @@ cần được kiểm thử lại trên phần cứng.
 
 | | |
 |---|---|
-| Khung | 5 inch |
-| Động cơ | 2204, 2300KV |
-| Cánh | 5 inch |
-| Pin | 3S 2200mAh |
+| Khung | 2–3 inch (cấu hình gốc 5 inch trước khi chuyển sang MOSFET coreless) |
+| Động cơ | Brushed Coreless (qua MOSFET) |
+| Cánh | 2–3 inch |
+| Pin | 1S–2S LiPo (tuỳ động cơ coreless và MOSFET) |
 
 Khung của bạn khác nhiều so với cấu hình này — nặng hơn, cánh to hơn, pin nhiều
 cell hơn — thì nhiều khả năng phải chỉnh lại PID. Đó là chuyện bình thường, không

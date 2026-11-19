@@ -19,8 +19,8 @@ int xTaskCreatePinnedToCore(void (*fn)(void*),const char*name,uint32_t stack,voi
   ++task_count;return pdPASS;
 }
 void vTaskDelayUntil(TickType_t*,TickType_t t) { mock_ms+=t;throw StepDone{}; }
-void esc_init() { calls.push_back("esc"); }
-void esc_write(int a,int b,int c,int d) { assert(a==ESC_IDLE && b==a && c==a && d==a);calls.push_back("idle"); }
+void motor_init() { calls.push_back("motor"); }
+void motor_write(int a,int b,int c,int d) { assert(a==MOTOR_IDLE && b==a && c==a && d==a);calls.push_back("idle"); }
 void imu_init_bus() { calls.push_back("imu_bus"); }
 bool imu_is_present() { return true; }
 void imu_init() { calls.push_back("imu_calibration"); }
@@ -38,7 +38,7 @@ int main(int argc,char**argv) {
   assert(argc==2);const std::string test=argv[1];
   if(test=="startup_order") {
     app_main();
-    const std::vector<std::string> expected={"esc","idle","imu_bus","imu_calibration","baro_calibration","kalman","rc"};
+    const std::vector<std::string> expected={"motor","idle","imu_bus","imu_calibration","baro_calibration","kalman","rc"};
     assert(calls==expected && task_count==3);
   } else if(test=="rc_publish") {
     run_one(rc_task);assert(shared_rc_ok && shared_rc_frame_ms==9900 && shared_rc_ch[16]==1016);

@@ -31,8 +31,8 @@
 #include "imu_icm20602.h"
 #include "baro_bmp388.h"
 #include "altitude_kf.h"
-#include "rc_sbus.h"
-#include "esc_output.h"
+#include "rc_ble.h"
+#include "motor_output.h"
 
 static void debug_print();
 
@@ -40,8 +40,8 @@ static void debug_print();
 extern "C" void app_main() {
   setvbuf(stdout, nullptr, _IOLBF, 0);
 
-  esc_init();
-  esc_write(ESC_IDLE, ESC_IDLE, ESC_IDLE, ESC_IDLE);
+  motor_init();
+  motor_write(MOTOR_IDLE, MOTOR_IDLE, MOTOR_IDLE, MOTOR_IDLE);
 
   // Kiểm tra IMU TRƯỚC khi hiệu chỉnh gyro. Bay với IMU chết là rơi ngay,
   // nên ở đây dừng hẳn chứ không chỉ in cảnh báo rồi chạy tiếp.

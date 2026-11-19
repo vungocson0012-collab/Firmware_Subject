@@ -21,9 +21,9 @@ float imu_get_rate_pitch_dps() { return 0; }
 float imu_get_rate_yaw_dps() { return 0; }
 float imu_get_roll_deg() { return imu_nan ? std::numeric_limits<float>::quiet_NaN() : 0; }
 float imu_get_pitch_deg() { return 0; }
-void esc_write(int a,int b,int c,int d) {
+void motor_write(int a,int b,int c,int d) {
   motor[0]=a;motor[1]=b;motor[2]=c;motor[3]=d;
-  for(int m:motor)assert(m>=ESC_IDLE && m<=ESC_MAX);
+  for(int m:motor)assert(m>=MOTOR_IDLE && m<=MOTOR_MAX);
 }
 void step() {
   if(rc_producer && shared_rc_ok)shared_rc_frame_ms=mock_ms;
@@ -41,9 +41,9 @@ int main(int argc,char**argv) {
   if(test=="normal") {
     shared_rc_ch[CH_ARM]=2000;step();assert(!armed);
     shared_rc_ch[CH_ARM]=1000;arm_normally();
-    shared_rc_ch[CH_ARM]=1000;step();assert(!armed && motor[0]==800);
+    shared_rc_ch[CH_ARM]=1000;step();assert(!armed && motor[0]==MOTOR_IDLE);
   } else if(test=="mutex") {
-    arm_normally();deny_rc=true;step();assert(armed && rc_ch[CH_ARM]==2 && motor[0]==900);
+    arm_normally();deny_rc=true;step();assert(armed && rc_ch[CH_ARM]==2 && motor[0]==MOTOR_MIN_ARMED);
     deny_rc=false;step();assert(armed);
   } else if(test=="alt_without_baro") {
     sensor_present.baro=false;arm_normally();shared_rc_ch[CH_MODE]=2000;step();
@@ -61,13 +61,13 @@ int main(int argc,char**argv) {
     arm_normally();shared_rc_ok=false;
     if(test=="landing_wrap")mock_ms=UINT32_MAX-500;
     step();
-    for(int i=0;i<1100;++i) { altitude_throttle=1200;step();assert(armed && !landing_candidate); }
-    altitude_throttle=900;step();assert(armed && landing_candidate);
+    for(int i=0;i<1100;++i) { altitude_throttle=(MOTOR_MIN_ARMED+MOTOR_MAX)/2;step();assert(armed && !landing_candidate); }
+    altitude_throttle=MOTOR_MIN_ARMED;step();assert(armed && landing_candidate);
     for(int i=0;i<500;++i)step();assert(armed);
-    altitude_throttle=1200;step();assert(armed && !landing_candidate);
-    altitude_throttle=900;step();assert(armed && landing_candidate);
+    altitude_throttle=(MOTOR_MIN_ARMED+MOTOR_MAX)/2;step();assert(armed && !landing_candidate);
+    altitude_throttle=MOTOR_MIN_ARMED;step();assert(armed && landing_candidate);
     while(mock_ms-landing_since_ms<LANDING_CONFIRM_MS)step();
-    assert(armed);step();assert(!armed && motor[0]==800);
+    assert(armed);step();assert(!armed && motor[0]==MOTOR_IDLE);
   } else if(test=="stale_baro" || test=="baro_mutex_timeout") {
     arm_normally();shared_rc_ch[CH_THROTTLE]=1500;shared_rc_ch[CH_MODE]=2000;step();
     assert(flight_mode==MODE_ALT_HOLD);
@@ -82,10 +82,10 @@ int main(int argc,char**argv) {
     assert(!rc_ok && armed && flight_mode==MODE_FAILSAFE);
   } else if(test=="no_rc_no_baro") {
     arm_normally();shared_rc_ok=false;shared_baro_valid=false;step();
-    assert(!armed && motor[0]==800);
+    assert(!armed && motor[0]==MOTOR_IDLE);
   } else if(test=="imu_invalid" || test=="imu_nan") {
     arm_normally();if(test=="imu_invalid")imu_valid=false;else imu_nan=true;
-    step();assert(!armed && motor[0]==800);
+    step();assert(!armed && motor[0]==MOTOR_IDLE);
     imu_valid=true;imu_nan=false;step();assert(!armed);
     shared_rc_ch[CH_ARM]=1000;arm_normally();
   } else if(test=="baro_nan") {

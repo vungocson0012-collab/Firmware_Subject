@@ -24,10 +24,10 @@
 #pragma once
 
 // ---- Chân kết nối -----------------------------------------------------------
-#define PIN_ESC_1        27
-#define PIN_ESC_2        26
-#define PIN_ESC_3        25
-#define PIN_ESC_4        33
+#define PIN_MOTOR_1      27
+#define PIN_MOTOR_2      26
+#define PIN_MOTOR_3      25
+#define PIN_MOTOR_4      33
 
 #define PIN_IMU_SCLK     18
 #define PIN_IMU_MISO     19
@@ -35,7 +35,9 @@
 #define PIN_IMU_CS        5     // ICM20602 chip select (SPI)
 #define PIN_IMU_LED      14     // LED báo trạng thái hiệu chỉnh gyro
 
-#define PIN_SBUS_RX      35     // SBUS là tín hiệu đảo, dùng UART2
+#define BLE_DEVICE_NAME   "KyThuatUAV-FC" // Tên BLE hiển thị khi quét
+#define BLE_RC_SVC_UUID16  0xFFF0         // GATT Service UUID nhận lệnh RC
+#define BLE_RC_CHR_UUID16  0xFFF1         // GATT Characteristic UUID (Write / Write No Rsp)
 
 #define PIN_I2C_SDA      21
 #define PIN_I2C_SCL      22
@@ -73,10 +75,12 @@ constexpr float GYRO_CAL_MAX_RATE_DPS = 3.0f;
 constexpr float GYRO_CAL_MAX_STD_DPS = 0.2f;
 constexpr float GYRO_CAL_MAX_ACC_STD_G = 0.02f;
 
-// ---- Giới hạn xung ra ESC ---------------------------------------------------
-#define ESC_IDLE        800     // giá trị khi chưa arm
-#define ESC_MIN_ARMED   900     // đã arm thì không cho tụt dưới mức này
-#define ESC_MAX        1600
+// ---- Cấu hình PWM kích DRV8833 / MOSFET (Động cơ Coreless 2-3 inch) ---------
+#define MOTOR_PWM_FREQ_HZ  20000    // 20 kHz: trên ngưỡng nghe, dòng êm
+#define MOTOR_PWM_BITS        10    // 10-bit (0..1023)
+#define MOTOR_IDLE             0    // 0% duty khi chưa arm (ngắt hoàn toàn motor)
+#define MOTOR_MIN_ARMED       60    // ~6% duty khi đã arm để thắng ma sát chổi than
+#define MOTOR_MAX           1000    // ~97.7% duty tối đa (trên thang 1023)
 
 // ---- Hệ số PID --------------------------------------------------------------
 // KP / KI / KD là ký hiệu chuẩn của khâu tỉ lệ, tích phân, vi phân.
@@ -95,7 +99,7 @@ constexpr float KP_CLIMB      = 3.0f,  KI_CLIMB      = 15.0f, KD_CLIMB      = 0.
 constexpr float I_LIM_RATE   = 200.0f,  U_LIM_RATE   = 400.0f;
 constexpr float I_LIM_TILT   = 200.0f,  U_LIM_TILT   = 400.0f;
 constexpr float I_LIM_YAW    = 100.0f,  U_LIM_YAW    = 100.0f;
-constexpr float I_LIM_CLIMB  = 700.0f,  P_LIM_CLIMB  = 200.0f;
+constexpr float I_LIM_CLIMB  = 800.0f,  P_LIM_CLIMB  = 200.0f;
 
 // ---- Bù lệch gia tốc kế (đơn vị g) -----------------------------------------
 // Cách đo: bật DEBUG_ACC_OFFSET bên dưới, đặt drone nằm phẳng, chờ số ổn định,
