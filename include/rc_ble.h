@@ -29,9 +29,15 @@ constexpr size_t BLE_RC_FRAME_LEN = 16;
 constexpr uint8_t BLE_RC_HEADER_1 = 0xAA;
 constexpr uint8_t BLE_RC_HEADER_2 = 0x55;
 
+constexpr size_t BLE_TLM_FRAME_LEN = 38;
+constexpr uint8_t BLE_TLM_HEADER_1 = 0xBB;
+constexpr uint8_t BLE_TLM_HEADER_2 = 0x66;
+
 void rc_init();
 bool rc_update();
 uint32_t rc_last_valid_frame_ms();
 int rc_get_channel(int index);
 void rc_ble_receive(const uint8_t *data, size_t len);
 void rc_ble_disconnect();
+bool rc_ble_telemetry_ready();
+bool rc_ble_send_telemetry(const uint8_t *data, size_t len);

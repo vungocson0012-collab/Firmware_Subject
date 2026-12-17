@@ -2,4 +2,4 @@
 
 inline void ble_svc_gap_init() {}
 inline int ble_svc_gap_device_name_set(const char *) { return 0; }
-inline const char *ble_svc_gap_device_name() { return "KyThuatUAV-FC"; }
+inline const char *ble_svc_gap_device_name() { return "ESP32_UAV"; }

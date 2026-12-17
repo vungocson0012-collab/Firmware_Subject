@@ -57,6 +57,9 @@ static uint8_t rx_buf[RX_BUF_SIZE];
 static std::atomic<unsigned> rx_head{0};
 static std::atomic<unsigned> rx_tail{0};
 static std::atomic<bool> ble_disconnect_event{false};
+static std::atomic<bool> ble_connected{false};
+static std::atomic<bool> ble_tlm_notify_enabled{false};
+static std::atomic<uint16_t> ble_conn_handle{BLE_HS_CONN_HANDLE_NONE};
 
 static uint8_t  ble_frame[BLE_RC_FRAME_LEN];
 static unsigned int ble_byte_index;
@@ -69,13 +72,17 @@ static uint32_t ble_last_frame_ms;
 static bool ble_initialized = false;
 static uint8_t ble_own_addr_type = 0;
 static uint16_t ble_rc_chr_val_handle = 0;
+static uint16_t ble_tlm_chr_val_handle = 0;
 
 static int ble_rc_gap_event(struct ble_gap_event *event, void *arg);
 static int ble_rc_gatt_access(uint16_t conn_handle, uint16_t attr_handle,
                               struct ble_gatt_access_ctxt *ctxt, void *arg);
+static int ble_tlm_gatt_access(uint16_t conn_handle, uint16_t attr_handle,
+                               struct ble_gatt_access_ctxt *ctxt, void *arg);
 
 static const ble_uuid16_t ble_rc_svc_uuid = {{BLE_UUID_TYPE_16}, BLE_RC_SVC_UUID16};
 static const ble_uuid16_t ble_rc_chr_uuid = {{BLE_UUID_TYPE_16}, BLE_RC_CHR_UUID16};
+static const ble_uuid16_t ble_tlm_chr_uuid = {{BLE_UUID_TYPE_16}, BLE_TLM_CHR_UUID16};
 
 static const struct ble_gatt_chr_def ble_rc_chrs[] = {
   {
@@ -86,6 +93,16 @@ static const struct ble_gatt_chr_def ble_rc_chrs[] = {
     BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP,
     0,
     &ble_rc_chr_val_handle,
+    nullptr,
+  },
+  {
+    &ble_tlm_chr_uuid.u,
+    ble_tlm_gatt_access,
+    nullptr,
+    nullptr,
+    BLE_GATT_CHR_F_NOTIFY,
+    0,
+    &ble_tlm_chr_val_handle,
     nullptr,
   },
   {},
@@ -139,6 +156,15 @@ static int ble_rc_gatt_access(uint16_t conn_handle, uint16_t attr_handle,
   return 0;
 }
 
+static int ble_tlm_gatt_access(uint16_t conn_handle, uint16_t attr_handle,
+                               struct ble_gatt_access_ctxt *ctxt, void *arg) {
+  (void)conn_handle;
+  (void)attr_handle;
+  (void)ctxt;
+  (void)arg;
+  return 0;
+}
+
 static void ble_rc_advertise() {
   struct ble_hs_adv_fields fields = {};
   fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
@@ -168,11 +194,25 @@ static int ble_rc_gap_event(struct ble_gap_event *event, void *arg) {
   (void)arg;
   switch (event->type) {
     case BLE_GAP_EVENT_CONNECT:
-      if (event->connect.status != 0) ble_rc_advertise();
+      if (event->connect.status == 0) {
+        ble_conn_handle.store(event->connect.conn_handle, std::memory_order_release);
+        ble_tlm_notify_enabled.store(false, std::memory_order_release);
+        ble_connected.store(true, std::memory_order_release);
+      } else {
+        ble_rc_advertise();
+      }
       return 0;
     case BLE_GAP_EVENT_DISCONNECT:
+      ble_connected.store(false, std::memory_order_release);
+      ble_tlm_notify_enabled.store(false, std::memory_order_release);
+      ble_conn_handle.store(BLE_HS_CONN_HANDLE_NONE, std::memory_order_release);
       rc_ble_disconnect();
       ble_rc_advertise();
+      return 0;
+    case BLE_GAP_EVENT_SUBSCRIBE:
+      if (event->subscribe.attr_handle == ble_tlm_chr_val_handle) {
+        ble_tlm_notify_enabled.store(event->subscribe.cur_notify != 0, std::memory_order_release);
+      }
       return 0;
     case BLE_GAP_EVENT_ADV_COMPLETE:
       ble_rc_advertise();
@@ -206,6 +246,9 @@ void rc_init() {
   ble_last_frame_ms = ble_last_byte_ms = 0;
   rx_tail.store(rx_head.load(std::memory_order_acquire), std::memory_order_release);
   ble_disconnect_event.store(false, std::memory_order_release);
+  ble_connected.store(false, std::memory_order_release);
+  ble_tlm_notify_enabled.store(false, std::memory_order_release);
+  ble_conn_handle.store(BLE_HS_CONN_HANDLE_NONE, std::memory_order_release);
   for (int i = 1; i <= 16; ++i) ble_ch_us[i] = 1500;
   ble_ch_us[CH_THROTTLE] = 1000;
   ble_ch_us[CH_ARM] = ble_ch_us[CH_MODE] = 1000;
@@ -345,4 +388,19 @@ bool rc_update() {
 uint32_t rc_last_valid_frame_ms() { return ble_last_frame_ms; }
 int rc_get_channel(int index) {
   return index >= 1 && index <= 16 ? static_cast<int>(ble_ch_us[index]) : 1500;
+}
+
+bool rc_ble_telemetry_ready() {
+  return ble_connected.load(std::memory_order_acquire) &&
+         ble_tlm_notify_enabled.load(std::memory_order_acquire) &&
+         ble_conn_handle.load(std::memory_order_acquire) != BLE_HS_CONN_HANDLE_NONE;
+}
+
+bool rc_ble_send_telemetry(const uint8_t *data, size_t len) {
+  if (!data || len == 0 || len > 240 || !rc_ble_telemetry_ready()) return false;
+  const uint16_t conn = ble_conn_handle.load(std::memory_order_acquire);
+  if (conn == BLE_HS_CONN_HANDLE_NONE || ble_tlm_chr_val_handle == 0) return false;
+  struct os_mbuf *om = ble_hs_mbuf_from_flat(data, static_cast<uint16_t>(len));
+  if (!om) return false;
+  return ble_gatts_notify_custom(conn, ble_tlm_chr_val_handle, om) == 0;
 }

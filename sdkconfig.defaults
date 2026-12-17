@@ -10,6 +10,7 @@ CONFIG_ESP_CONSOLE_UART_RX_GPIO=3
 CONFIG_ESP_CONSOLE_UART_BAUDRATE=500000
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+# Build 4MB chạy ổn định trên cả bản 4 MB lẫn ESP32-WROOM-DA-N8 (8 MB).
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 
 # Enable NimBLE BLE controller and host pinned to Core 0 (keep Core 1 dedicated to control_task).

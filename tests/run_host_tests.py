@@ -8,14 +8,14 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 HOST = ROOT / "tests" / "host"
 SUITES = {
-    "main": (["src/shared_state.cpp"], ["startup_order", "rc_publish", "baro_publish"]),
+    "main": (["src/shared_state.cpp"], ["startup_order", "rc_publish", "baro_publish", "ble_telemetry"]),
     "control": (["src/shared_state.cpp", "src/pid.cpp", "src/altitude_kf.cpp"], [
         "normal", "mutex", "alt_without_baro", "mode_transition", "failsafe_transition",
         "high_throttle_transition", "landing_timer", "landing_wrap", "stale_baro",
         "baro_mutex_timeout", "rc_stall", "rc_mutex_timeout", "rc_wrap",
         "no_rc_no_baro", "imu_invalid", "imu_nan", "baro_nan"]),
     "ble_rc": ([], ["normal", "startup", "flags", "lost_frame", "payload_header", "partial",
-                  "partial_timeout", "bad_footer", "noise", "wrap", "bounds"]),
+                  "partial_timeout", "bad_footer", "noise", "wrap", "bounds", "telemetry_notify"]),
     "imu": ([], ["moving_calibration", "stationary_calibration", "noisy_calibration",
                  "accel_motion", "zero_sample", "bus_error", "low_g", "recover_filter"]),
     "pid": ([], ["reset_no_kick", "climb_seed"]),

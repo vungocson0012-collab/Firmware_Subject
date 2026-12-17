@@ -26,7 +26,7 @@
 // ---- Chân kết nối -----------------------------------------------------------
 #define PIN_MOTOR_1      27
 #define PIN_MOTOR_2      26
-#define PIN_MOTOR_3      25
+#define PIN_MOTOR_3      32     // Đổi từ 25 sang 32 vì ESP32-WROOM-DA dùng nội bộ GPIO2/25 cho RF switch 2 ăng-ten
 #define PIN_MOTOR_4      33
 
 #define PIN_IMU_SCLK     18
@@ -35,9 +35,10 @@
 #define PIN_IMU_CS        5     // ICM20602 chip select (SPI)
 #define PIN_IMU_LED      14     // LED báo trạng thái hiệu chỉnh gyro
 
-#define BLE_DEVICE_NAME   "KyThuatUAV-FC" // Tên BLE hiển thị khi quét
+#define BLE_DEVICE_NAME   "ESP32_UAV"     // Tên BLE hiển thị khi quét
 #define BLE_RC_SVC_UUID16  0xFFF0         // GATT Service UUID nhận lệnh RC
 #define BLE_RC_CHR_UUID16  0xFFF1         // GATT Characteristic UUID (Write / Write No Rsp)
+#define BLE_TLM_CHR_UUID16 0xFFF2         // GATT Characteristic UUID gửi telemetry log (Notify)
 
 #define PIN_I2C_SDA      21
 #define PIN_I2C_SCL      22

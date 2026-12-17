@@ -21,6 +21,7 @@
 //  Nguon tham khao va ghi cong day du: xem file LOI_NHAN_VA_GHI_CONG.md
 //  Lien he: Nguyen Van Quy - 0817 550 271 (Zalo)
 // ============================================================================
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include "fc_runtime.h"
@@ -35,6 +36,7 @@
 #include "motor_output.h"
 
 static void debug_print();
+static void ble_telemetry_send();
 
 
 extern "C" void app_main() {
@@ -126,6 +128,7 @@ void baro_task(void *parameter) {
     }
 
     debug_print();
+    ble_telemetry_send();
 
     vTaskDelayUntil(&wake, pdMS_TO_TICKS(PERIOD_BARO_MS));
   }
@@ -181,4 +184,87 @@ static void debug_print() {
 
   xSemaphoreGive(mtx_tlm);
 #endif
+}
+
+static inline void put_u16le(uint8_t *dst, uint16_t v) {
+  dst[0] = static_cast<uint8_t>(v & 0xFFU);
+  dst[1] = static_cast<uint8_t>((v >> 8) & 0xFFU);
+}
+
+static inline void put_u32le(uint8_t *dst, uint32_t v) {
+  dst[0] = static_cast<uint8_t>(v & 0xFFU);
+  dst[1] = static_cast<uint8_t>((v >> 8) & 0xFFU);
+  dst[2] = static_cast<uint8_t>((v >> 16) & 0xFFU);
+  dst[3] = static_cast<uint8_t>((v >> 24) & 0xFFU);
+}
+
+static int16_t scale_i16(float val, float scale) {
+  if (!std::isfinite(val)) return 0;
+  const float scaled = std::roundf(val * scale);
+  if (scaled >= 32767.0f) return 32767;
+  if (scaled <= -32768.0f) return -32768;
+  return static_cast<int16_t>(scaled);
+}
+
+static uint16_t clamp_u16(int val) {
+  if (val <= 0) return 0;
+  if (val >= 65535) return 65535;
+  return static_cast<uint16_t>(val);
+}
+
+// Gửi telemetry qua BLE Notify (0xFFF2) ở nhịp 20 Hz, tách khỏi mutex trước khi gọi NimBLE.
+static void ble_telemetry_send() {
+  static uint32_t tick = 0;
+  if (++tick % 5) return;
+  if (!rc_ble_telemetry_ready()) return;
+
+  if (xSemaphoreTake(mtx_tlm, 0) != pdTRUE) return;
+  const float roll_deg = tlm_roll_deg;
+  const float pitch_deg = tlm_pitch_deg;
+  const float roll_sp_deg = tlm_roll_sp_deg;
+  const float pitch_sp_deg = tlm_pitch_sp_deg;
+  const float rate_roll_dps = tlm_rate_roll_dps;
+  const float rate_pitch_dps = tlm_rate_pitch_dps;
+  const float rate_yaw_dps = tlm_rate_yaw_dps;
+  const float alt_cm = tlm_alt_cm;
+  const float climb_cms = tlm_climb_cms;
+  const float climb_sp_cms = tlm_climb_sp_cms;
+  const int m1 = tlm_motor[1];
+  const int m2 = tlm_motor[2];
+  const int m3 = tlm_motor[3];
+  const int m4 = tlm_motor[4];
+  const int flight_mode = tlm_flight_mode;
+  const bool armed = tlm_armed;
+  const bool rc_ok = tlm_rc_ok;
+  const uint32_t loop_us = tlm_loop_us;
+  xSemaphoreGive(mtx_tlm);
+
+  uint8_t frame[BLE_TLM_FRAME_LEN] = {};
+  frame[0] = BLE_TLM_HEADER_1;
+  frame[1] = BLE_TLM_HEADER_2;
+  put_u32le(&frame[2], fc_time_ms());
+  put_u16le(&frame[6],  static_cast<uint16_t>(scale_i16(roll_deg, 10.0f)));
+  put_u16le(&frame[8],  static_cast<uint16_t>(scale_i16(pitch_deg, 10.0f)));
+  put_u16le(&frame[10], static_cast<uint16_t>(scale_i16(roll_sp_deg, 10.0f)));
+  put_u16le(&frame[12], static_cast<uint16_t>(scale_i16(pitch_sp_deg, 10.0f)));
+  put_u16le(&frame[14], static_cast<uint16_t>(scale_i16(rate_roll_dps, 10.0f)));
+  put_u16le(&frame[16], static_cast<uint16_t>(scale_i16(rate_pitch_dps, 10.0f)));
+  put_u16le(&frame[18], static_cast<uint16_t>(scale_i16(rate_yaw_dps, 10.0f)));
+  put_u16le(&frame[20], static_cast<uint16_t>(scale_i16(alt_cm, 10.0f)));
+  put_u16le(&frame[22], static_cast<uint16_t>(scale_i16(climb_cms, 10.0f)));
+  put_u16le(&frame[24], static_cast<uint16_t>(scale_i16(climb_sp_cms, 10.0f)));
+  put_u16le(&frame[26], clamp_u16(m1));
+  put_u16le(&frame[28], clamp_u16(m2));
+  put_u16le(&frame[30], clamp_u16(m3));
+  put_u16le(&frame[32], clamp_u16(m4));
+  put_u16le(&frame[34], static_cast<uint16_t>(loop_us > 65535U ? 65535U : loop_us));
+  frame[36] = static_cast<uint8_t>((armed ? 0x01U : 0x00U) |
+                                   (rc_ok ? 0x02U : 0x00U) |
+                                   ((static_cast<unsigned>(flight_mode) & 0x03U) << 2));
+
+  uint8_t xor_sum = 0;
+  for (size_t i = 0; i < BLE_TLM_FRAME_LEN - 1; ++i) xor_sum ^= frame[i];
+  frame[37] = xor_sum;
+
+  rc_ble_send_telemetry(frame, sizeof(frame));
 }

@@ -116,6 +116,55 @@ int main(int argc, char **argv) {
     append(neutral);
     assert(rc_update());
     assert(rc_get_channel(1) == 1000 && rc_get_channel(2) == 2000);
+  } else if (test == "telemetry_notify") {
+    const uint8_t sample[3] = {0xBB, 0x66, 0x01};
+    assert(!rc_ble_telemetry_ready());
+    assert(!rc_ble_send_telemetry(sample, sizeof(sample)));
+
+    struct ble_gap_event ev = {};
+    ev.type = BLE_GAP_EVENT_CONNECT;
+    ev.connect.status = 0;
+    ev.connect.conn_handle = 42;
+    assert(ble_rc_gap_event(&ev, nullptr) == 0);
+    assert(!rc_ble_telemetry_ready());
+
+    // Subscribe to RC characteristic should not enable telemetry notify
+    ev = {};
+    ev.type = BLE_GAP_EVENT_SUBSCRIBE;
+    ev.subscribe.conn_handle = 42;
+    ev.subscribe.attr_handle = ble_rc_chr_val_handle;
+    ev.subscribe.cur_notify = 1;
+    assert(ble_rc_gap_event(&ev, nullptr) == 0);
+    assert(!rc_ble_telemetry_ready());
+
+    // Subscribe to telemetry characteristic enables Notify
+    ev = {};
+    ev.type = BLE_GAP_EVENT_SUBSCRIBE;
+    ev.subscribe.conn_handle = 42;
+    ev.subscribe.attr_handle = ble_tlm_chr_val_handle;
+    ev.subscribe.cur_notify = 1;
+    assert(ble_rc_gap_event(&ev, nullptr) == 0);
+    assert(rc_ble_telemetry_ready());
+    assert(rc_ble_send_telemetry(sample, sizeof(sample)));
+    assert(stub_notify_count == 1 && stub_notify_conn_handle == 42);
+    assert(stub_notify_attr_handle == ble_tlm_chr_val_handle && stub_notify_len == 3);
+    assert(stub_notify_payload[0] == 0xBB && stub_notify_payload[2] == 0x01);
+
+    // Unsubscribe disables Notify
+    ev.subscribe.cur_notify = 0;
+    assert(ble_rc_gap_event(&ev, nullptr) == 0);
+    assert(!rc_ble_telemetry_ready());
+    assert(!rc_ble_send_telemetry(sample, sizeof(sample)));
+
+    // Re-subscribe then disconnect clears both flags
+    ev.subscribe.cur_notify = 1;
+    assert(ble_rc_gap_event(&ev, nullptr) == 0);
+    assert(rc_ble_telemetry_ready());
+    ev = {};
+    ev.type = BLE_GAP_EVENT_DISCONNECT;
+    assert(ble_rc_gap_event(&ev, nullptr) == 0);
+    assert(!rc_ble_telemetry_ready());
+    assert(!rc_ble_send_telemetry(sample, sizeof(sample)));
   } else {
     return 2;
   }

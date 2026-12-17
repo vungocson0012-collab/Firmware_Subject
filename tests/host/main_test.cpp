@@ -3,10 +3,12 @@
 #include <vector>
 #include "../../src/main.cpp"
 uint32_t mock_ms=10000;
-static bool deny=false,receiver_ok=true,baro_new=true;
+static bool deny=false,receiver_ok=true,baro_new=true,ble_tlm_ready=false;
 static uint32_t frame_time=9900;
 static std::vector<std::string> calls;
 static int mutex_count=0,task_count=0;
+static std::vector<uint8_t> sent_tlm;
+static int sent_tlm_count=0;
 struct StepDone {};
 int xSemaphoreTake(SemaphoreHandle_t,TickType_t) { return !deny; }
 int xSemaphoreGive(SemaphoreHandle_t) { return pdTRUE; }
@@ -30,6 +32,13 @@ void rc_init() { calls.push_back("rc"); }
 bool rc_update() { return receiver_ok; }
 uint32_t rc_last_valid_frame_ms() { return frame_time; }
 int rc_get_channel(int index) { return 1000+index; }
+bool rc_ble_telemetry_ready() { return ble_tlm_ready; }
+bool rc_ble_send_telemetry(const uint8_t *data, size_t len) {
+  if (!data || len == 0 || !ble_tlm_ready) return false;
+  sent_tlm.assign(data, data + len);
+  ++sent_tlm_count;
+  return true;
+}
 bool baro_update() { return baro_new; }
 float baro_get_altitude_m() { return 2.5f; }
 void control_task(void*) {}
@@ -49,6 +58,47 @@ int main(int argc,char**argv) {
     assert(shared_baro_valid && shared_baro_alt_m==2.5f && shared_baro_sample_ms==10000);
     baro_new=false;run_one(baro_task);assert(shared_baro_sample_ms==10000);
     baro_new=true;deny=true;run_one(baro_task);assert(shared_baro_sample_ms==10000);
+  } else if(test=="ble_telemetry") {
+    auto i16le = [](const uint8_t *p) -> int16_t {
+      return static_cast<int16_t>(static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8));
+    };
+    auto u16le = [](const uint8_t *p) -> uint16_t {
+      return static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8);
+    };
+    sensor_present.baro = false;
+    tlm_roll_deg = -12.3f; tlm_pitch_deg = 4.6f;
+    tlm_roll_sp_deg = 10.0f; tlm_pitch_sp_deg = -5.5f;
+    tlm_rate_roll_dps = 30.2f; tlm_rate_pitch_dps = -15.4f; tlm_rate_yaw_dps = 45.0f;
+    tlm_alt_cm = 123.4f; tlm_climb_cms = -25.6f; tlm_climb_sp_cms = 50.0f;
+    tlm_motor[1] = 200; tlm_motor[2] = 350; tlm_motor[3] = 410; tlm_motor[4] = 520;
+    tlm_armed = true; tlm_rc_ok = true; tlm_flight_mode = MODE_ALT_HOLD;
+    tlm_loop_us = 2005;
+
+    // 4 ticks: not yet on 5th tick
+    ble_tlm_ready = true;
+    for (int i = 0; i < 4; ++i) run_one(baro_task);
+    assert(sent_tlm_count == 0);
+
+    // 5th tick: sends 38-byte frame at 20 Hz
+    run_one(baro_task);
+    assert(sent_tlm_count == 1 && sent_tlm.size() == BLE_TLM_FRAME_LEN);
+    assert(sent_tlm[0] == BLE_TLM_HEADER_1 && sent_tlm[1] == BLE_TLM_HEADER_2);
+    assert(i16le(&sent_tlm[6]) == -123 && i16le(&sent_tlm[8]) == 46);
+    assert(i16le(&sent_tlm[20]) == 1234 && i16le(&sent_tlm[22]) == -256);
+    assert(u16le(&sent_tlm[26]) == 200 && u16le(&sent_tlm[32]) == 520);
+    assert(u16le(&sent_tlm[34]) == 2005);
+    assert(sent_tlm[36] == (0x01U | 0x02U | (MODE_ALT_HOLD << 2)));
+    uint8_t xor_sum = 0;
+    for (size_t i = 0; i < BLE_TLM_FRAME_LEN - 1; ++i) xor_sum ^= sent_tlm[i];
+    assert(sent_tlm[37] == xor_sum);
+
+    // When mutex busy on 10th tick or client not ready on 15th tick: skipped
+    deny = true;
+    for (int i = 0; i < 5; ++i) run_one(baro_task);
+    assert(sent_tlm_count == 1);
+    deny = false; ble_tlm_ready = false;
+    for (int i = 0; i < 5; ++i) run_one(baro_task);
+    assert(sent_tlm_count == 1);
   } else return 2;
   printf("PASS TASKS %s\n",test.c_str());
 }

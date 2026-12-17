@@ -12,7 +12,7 @@ Dưới đây là danh mục đầy đủ các linh kiện cần thiết cho d�
 | **Model chip / Module** | **ESP32-WROOM-DA** (Anten kép mở rộng tầm thu phát) |
 | **Vi xử lý (CPU)** | Dual-core Xtensa 32-bit LX6 (2 nhân độc lập) + Bộ xử lý số thực FPU |
 | **Xung nhịp hoạt động** | **240 MHz** (`board_build.f_cpu = 240000000L`) |
-| **Bộ nhớ Flash** | **4 MB**, chế độ **QIO @ 80 MHz** |
+| **Bộ nhớ Flash** | **4 MB** (cấu hình build mặc định, tương thích cả module `ESP32-WROOM-DA-N8` `8 MB`), chế độ **QIO @ 80 MHz** |
 | **Điện áp hoạt động / Logic** | Nguồn nuôi lõi **3.3V DC** (`3.0V – 3.6V`), mức logic GPIO **3.3V** |
 | **Ngoại vi sử dụng** | `SPI3` (10 MHz), `I2C0` (400 kHz), `Bluetooth BLE` (NimBLE, Core 0), `LEDC` (4 kênh PWM 20 kHz, 10-bit) |
 
@@ -55,11 +55,13 @@ Không sử dụng mạch Receiver SBUS rời; toàn bộ quá trình thu sóng 
 | Thông số | Giá trị kỹ thuật (Theo cấu hình Firmware) |
 | :--- | :--- |
 | **Giao thức truyền** | **Bluetooth Low Energy (BLE)** — NimBLE GATT Server (`Core 0`) |
-| **Tên thiết bị quảng cáo** | **`KyThuatUAV-FC`** (`BLE_DEVICE_NAME`) |
+| **Tên thiết bị quảng cáo** | **`ESP32_UAV`** (`BLE_DEVICE_NAME`) |
 | **GATT Service UUID** | **`0xFFF0`** (`BLE_RC_SVC_UUID16`) |
-| **GATT Characteristic UUID** | **`0xFFF1`** (`BLE_RC_CHR_UUID16` — `Write` / `Write Without Response`) |
-| **Cấu trúc bản tin (16 Byte)** | `0xAA 0x55` (Header) + `Flags` (1B) + `CH1..CH6` (6 × `uint16_t` LE) + `Checksum XOR` (1B) |
-| **Số kênh sử dụng** | **6 kênh**: `CH1 (Roll)`, `CH2 (Pitch)`, `CH3 (Throttle)`, `CH4 (Yaw)`, `CH5 (Arm)`, `CH6 (Mode)` |
+| **GATT Characteristic nhận lệnh (RX)** | **`0xFFF1`** (`BLE_RC_CHR_UUID16` — `Write` / `Write Without Response`) |
+| **Cấu trúc bản tin lệnh (16 Byte)** | `0xAA 0x55` (Header) + `Flags` (1B) + `CH1..CH6` (6 × `uint16_t` LE) + `Checksum XOR` (1B) |
+| **GATT Characteristic gửi log (TX)** | **`0xFFF2`** (`BLE_TLM_CHR_UUID16` — `Notify`, nhịp **`20 Hz`** khi client bật Subscribe) |
+| **Cấu trúc bản tin Telemetry (38 Byte)** | `0xBB 0x66` + `t_ms` (`uint32_t`) + `Roll/Pitch/SP/Rate/Alt/Climb` (10 × `int16_t` ×10) + `M1..M4` + `loop_us` (5 × `uint16_t`) + `flags` (1B) + `XOR` (1B) |
+| **Số kênh điều khiển sử dụng** | **6 kênh**: `CH1 (Roll)`, `CH2 (Pitch)`, `CH3 (Throttle)`, `CH4 (Yaw)`, `CH5 (Arm)`, `CH6 (Mode)` |
 | **Dải giá trị & Failsafe** | Dải **`1000..2000`**; mất gói quá **`200 ms`** hoặc sự kiện ngắt kết nối BLE kích hoạt Failsafe ngay |
 
 ---
@@ -159,6 +161,7 @@ Vì động cơ drone chỉ quay 1 chiều, ta đấu **toàn bộ dây Dương 
 | **`VCC`** *(hoặc `VM`)* | **Cực Dương Pin (`BAT+`)** | Nguồn công suất cấp cho 4 động cơ (`3.7V` hoặc `7.4V`) |
 | **`GND`** | **Cực Âm Pin (`BAT-`) & `GND` ESP32** | Mass chung toàn hệ thống |
 | **`EEP`** *(hoặc `SLP` / `STBY`)* | **`3V3` trên ESP32** | **BẮT BUỘC nối lên `3V3`** để đánh thức chip (bỏ trống sẽ không quay) |
+| **`AISEN` / `BISEN`** | **Nối tắt xuống `GND` công suất** | **BẮT BUỘC kiểm tra trên module `DRV8833` bán sẵn:** nếu có hàn sẵn điện trở sense (thường `0,2 Ω`), tổng dòng 2 motor chung một cầu (`~2,36 A`) sẽ kích hoạt ngắt dòng sớm tại `~1 A` (`V_TRIP = 200 mV`). Theo mục 7.3.3 datasheet `DRV8833`, phải nối tắt `AISEN`/`BISEN` xuống `GND` để tắt giới hạn dòng này |
 | **`ULT`** *(hoặc `FLT`)* | *Bỏ trống* | Chân báo lỗi quá tải, không dùng |
 
 #### C. Sơ đồ trực quan (1 Module `DRV8833` lái 4 Motor)
@@ -170,10 +173,10 @@ Vì động cơ drone chỉ quay 1 chiều, ta đấu **toàn bộ dây Dương 
   |                  |                |                              |          |    (Dây -) <---+
   |          GPIO 27 |--------------->| AIN2                  AOUT1  |----------+----------------+
   |          GPIO 26 |--------------->| AIN1                  AOUT2  |--------------------+
-  |          GPIO 25 |--------------->| BIN2                  BOUT1  |---------------+    |
+  |          GPIO 32 |--------------->| BIN2                  BOUT1  |---------------+    |
   |          GPIO 33 |--------------->| BIN1                  BOUT2  |----------+    |    +-> (Dây -) [ MOTOR 2 ]
   |                  |                |                              |          |    |        (Dây +) ---+
-  |              GND |----+---------->| GND                   VCC/VM |------+   |    |                   |
+  |              GND |----+---------->| GND / AISEN / BISEN   VCC/VM |------+   |    |                   |
   +------------------+    |           +------------------------------+      |   |    +------> (Dây -) [ MOTOR 3 ]
                           |                                                 |   |             (Dây +) ---+
                   Cực Âm Pin (BAT-)                                         |   +-----------> (Dây -) [ MOTOR 4 ]
@@ -189,8 +192,10 @@ Vì động cơ drone chỉ quay 1 chiều, ta đấu **toàn bộ dây Dương 
 | :--- | :---: | :---: | :---: | :---: | :--- | :---: | :--- |
 | **Motor 1** (`PIN_MOTOR_1`) | **`GPIO 27`** | **`AIN2`** | **`AOUT1`** | **`BAT+`** | **Trước - Phải** *(Front-Right)* | **Ngược chiều KĐH (`CCW`)** | Đen (`-`) / Trắng (`+`) |
 | **Motor 2** (`PIN_MOTOR_2`) | **`GPIO 26`** | **`AIN1`** | **`AOUT2`** | **`BAT+`** | **Sau - Trái** *(Rear-Left)* | **Ngược chiều KĐH (`CCW`)** | Đen (`-`) / Trắng (`+`) |
-| **Motor 3** (`PIN_MOTOR_3`) | **`GPIO 25`** | **`BIN2`** | **`BOUT1`** | **`BAT+`** | **Trước - Trái** *(Front-Left)* | **Cùng chiều KĐH (`CW`)** | Xanh (`-`) / Đỏ (`+`) |
+| **Motor 3** (`PIN_MOTOR_3`) | **`GPIO 32`** | **`BIN2`** | **`BOUT1`** | **`BAT+`** | **Trước - Trái** *(Front-Left)* | **Cùng chiều KĐH (`CW`)** | Xanh (`-`) / Đỏ (`+`) |
 | **Motor 4** (`PIN_MOTOR_4`) | **`GPIO 33`** | **`BIN1`** | **`BOUT2`** | **`BAT+`** | **Sau - Phải** *(Rear-Right)* | **Cùng chiều KĐH (`CW`)** | Xanh (`-`) / Đỏ (`+`) |
+
+> **Lưu ý phần cứng `ESP32-WROOM-DA`:** Module sử dụng nội bộ `GPIO2` và `GPIO25` để điều khiển công tắc RF `RTC6603SP` chuyển mạch giữa 2 ăng-ten PCB nên 2 chân này không đưa ra hàng chân ngoài. Vì vậy `PIN_MOTOR_3` được cấu hình sang **`GPIO 32` (Pin 8)** thay cho `GPIO 25`.
 
 > **Mẹo kiểm tra nhanh sau khi hàn xong (Tháo cánh quạt):**
 > Bạn có thể mở tạm 5 dòng comment ở cuối hàm `motor_init()` trong [src/motor_output.cpp](src/motor_output.cpp#L67-L71) để 4 motor tự nhích quay nhẹ (`duty = 100`) lần lượt theo thứ tự `Motor 1 -> Motor 2 -> Motor 3 -> Motor 4`, giúp xác nhận đúng cặp chân `DRV8833` trước khi lắp cánh.

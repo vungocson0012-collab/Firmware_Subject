@@ -3,6 +3,7 @@
 #include <cstring>
 
 #define BLE_HS_FOREVER              0x7FFFFFFF
+#define BLE_HS_CONN_HANDLE_NONE     0xFFFF
 #define BLE_HS_ADV_F_DISC_GEN       0x02
 #define BLE_HS_ADV_F_BREDR_UNSUP    0x04
 #define BLE_HS_ADV_TX_PWR_LVL_AUTO  (-128)
@@ -11,6 +12,7 @@
 #define BLE_GATT_SVC_TYPE_PRIMARY   1
 #define BLE_GATT_CHR_F_WRITE        0x0008
 #define BLE_GATT_CHR_F_WRITE_NO_RSP 0x0004
+#define BLE_GATT_CHR_F_NOTIFY       0x0010
 #define BLE_GATT_ACCESS_OP_WRITE_CHR 1
 
 #define BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN 0x0d
@@ -21,6 +23,7 @@
 #define BLE_GAP_EVENT_CONNECT       0
 #define BLE_GAP_EVENT_DISCONNECT    1
 #define BLE_GAP_EVENT_ADV_COMPLETE  9
+#define BLE_GAP_EVENT_SUBSCRIBE     12
 
 struct os_mbuf {
   uint16_t omp_len;
@@ -97,6 +100,11 @@ struct ble_gap_event {
     struct {
       int reason;
     } adv_complete;
+    struct {
+      uint16_t conn_handle;
+      uint16_t attr_handle;
+      uint8_t cur_notify;
+    } subscribe;
   };
 };
 
@@ -131,5 +139,47 @@ inline int ble_gap_adv_start(uint8_t, const void *, int32_t,
   return 0;
 }
 
+inline uint32_t stub_notify_count = 0;
+inline uint16_t stub_notify_conn_handle = BLE_HS_CONN_HANDLE_NONE;
+inline uint16_t stub_notify_attr_handle = 0;
+inline uint16_t stub_notify_len = 0;
+inline uint8_t  stub_notify_payload[256] = {};
+inline uint8_t  stub_mbuf_storage[256] = {};
+inline struct os_mbuf stub_mbuf{};
+
 inline int ble_gatts_count_cfg(const struct ble_gatt_svc_def *) { return 0; }
-inline int ble_gatts_add_svcs(const struct ble_gatt_svc_def *) { return 0; }
+inline int ble_gatts_add_svcs(const struct ble_gatt_svc_def *svcs) {
+  uint16_t next_handle = 10;
+  if (!svcs) return 0;
+  for (size_t s = 0; svcs[s].type != 0; ++s) {
+    const struct ble_gatt_chr_def *chrs = svcs[s].characteristics;
+    if (!chrs) continue;
+    for (size_t c = 0; chrs[c].uuid != nullptr; ++c) {
+      if (chrs[c].val_handle) *chrs[c].val_handle = next_handle++;
+    }
+  }
+  return 0;
+}
+
+inline struct os_mbuf *ble_hs_mbuf_from_flat(const void *buf, uint16_t len) {
+  if (!buf || len > sizeof(stub_mbuf_storage)) return nullptr;
+  if (len > 0) std::memcpy(stub_mbuf_storage, buf, len);
+  stub_mbuf.omp_len = len;
+  stub_mbuf.data = stub_mbuf_storage;
+  return &stub_mbuf;
+}
+
+inline int ble_gatts_notify_custom(uint16_t conn_handle, uint16_t att_handle,
+                                   struct os_mbuf *om) {
+  if (!om) return 1;
+  stub_notify_conn_handle = conn_handle;
+  stub_notify_attr_handle = att_handle;
+  stub_notify_len = om->omp_len < sizeof(stub_notify_payload)
+                        ? om->omp_len
+                        : static_cast<uint16_t>(sizeof(stub_notify_payload));
+  if (stub_notify_len > 0 && om->data) {
+    std::memcpy(stub_notify_payload, om->data, stub_notify_len);
+  }
+  ++stub_notify_count;
+  return 0;
+}
