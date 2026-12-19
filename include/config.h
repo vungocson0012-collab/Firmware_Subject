@@ -42,7 +42,7 @@
 
 #define PIN_I2C_SDA      21
 #define PIN_I2C_SCL      22
-#define BARO_I2C_ADDR  0x76     // BMP388, nối kiểu 0x77 thì đổi ở đây
+#define BARO_I2C_ADDR  0x76     // BMP280, SDO nối GND = 0x76; SDO nối 3V3 = 0x77 thì đổi ở đây
 
 // ---- Kênh tay điều khiển ----------------------------------------------------
 #define CH_ROLL           1

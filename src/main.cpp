@@ -30,7 +30,7 @@
 #include "shared_state.h"
 #include "tasks.h"
 #include "imu_icm20602.h"
-#include "baro_bmp388.h"
+#include "baro_bmp280.h"
 #include "altitude_kf.h"
 #include "rc_ble.h"
 #include "motor_output.h"
@@ -60,7 +60,7 @@ extern "C" void app_main() {
   imu_init();
 
   sensor_present.baro = baro_init();
-  printf("BMP388   = %d\n", sensor_present.baro);
+  printf("BMP280   = %d\n", sensor_present.baro);
 
   alt_kf_init();
   // Mở UART sau hiệu chỉnh để không xử lý lệnh cũ tích trong buffer lúc boot.

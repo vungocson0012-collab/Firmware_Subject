@@ -17,7 +17,7 @@ Dành cho sinh viên và người tự học. Miễn phí, không điều kiện
 |---|---|---|
 | Vi điều khiển | ESP32-WROOM-DA | — |
 | Cảm biến quán tính | ICM-20602 | SPI, 10 MHz |
-| Cảm biến áp suất | BMP388 | I2C |
+| Cảm biến áp suất | BMP280 | I2C |
 | Bộ thu điều khiển | Bluetooth BLE tích hợp (NimBLE) | GATT `0xFFF0`/`0xFFF1`, bản tin 16 byte |
 | Động cơ | 4 động cơ Coreless qua MOSFET | LEDC PWM 20 kHz, 10-bit |
 
@@ -35,7 +35,7 @@ Chạy trên FreeRTOS, chia hai nhân của ESP32:
 |---|---|---|---|
 | `control_task` | 1 | 500 Hz | IMU, ước lượng góc, Kalman độ cao, PID, xuất PWM motor |
 | `rc_task` | 0 | 500 Hz | Giải mã bản tin điều khiển BLE 16 byte |
-| `baro_task` | 0 | 100 Hz | Đọc BMP388, in dữ liệu gỡ lỗi |
+| `baro_task` | 0 | 100 Hz | Đọc BMP280, in dữ liệu gỡ lỗi |
 
 Nhân 1 chỉ chạy vòng điều khiển, không chia sẻ với việc gì khác.
 
@@ -106,7 +106,7 @@ Fw_Subject/
 │   ├── shared_state.cpp        định nghĩa dữ liệu dùng chung
 │   ├── control_task.cpp        vòng điều khiển, chế độ bay, mixer
 │   ├── imu_icm20602.cpp         driver IMU, ước lượng góc, hiệu chỉnh
-│   ├── baro_bmp388.cpp          driver áp suất qua I2C
+│   ├── baro_bmp280.cpp          driver áp suất qua I2C
 │   ├── altitude_kf.cpp         Kalman độ cao và tốc độ lên xuống
 │   ├── pid.cpp                 PID xếp tầng
 │   ├── rc_ble.cpp              thu nhận BLE NimBLE & giải mã bản tin 16 byte

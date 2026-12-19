@@ -9,7 +9,7 @@ Chân dưới đây khớp với [`include/config.h`](include/config.h).
 |---|---:|---|
 | Module / Board `ESP32-WROOM-DA` | 1 | Bộ điều khiển chính; profile `esp32dev`, build `4 MB` (tương thích cả bản `ESP32-WROOM-DA-N8` `8 MB`) |
 | Module `ICM-20602` | 1 | Gia tốc + gyro 6 trục; SPI Mode 0, `10 MHz` |
-| Module `BMP388` | 1 | Áp suất / độ cao; I2C Fast Mode `400 kHz`, mặc định `0x76` |
+| Module `BMP280` | 1 | Áp suất / độ cao; I2C Fast Mode `400 kHz`, mặc định `0x76` |
 | Bộ thu điều khiển không dây | Tích hợp | Bluetooth BLE (`NimBLE`) tên `ESP32_UAV`, Service `0xFFF0` / Characteristic `0xFFF1` (bản tin 16 byte) |
 | Driver công suất `DRV8833` + 4× Motor Coreless `8520` | 1 + 4 | 4 nửa cầu Low-Side độc lập; LEDC PWM `20 kHz`, 10-bit (`0` dừng, bay `60..1000`) |
 | Pin LiPo 1S `3,7 V` + mạch Buck-Boost `3,3 V` + tụ Low-ESR | 1 bộ | Pin xả cao cấp nguồn cho 4 motor; ổn áp `3,3 V >= 1 A` nuôi `ESP32` và cảm biến |
@@ -26,8 +26,8 @@ Chân dưới đây khớp với [`include/config.h`](include/config.h).
 | `ICM-20602` | `SDO` / `MISO` | `GPIO19` |
 | `ICM-20602` | `SDI` / `MOSI` | `GPIO23` |
 | `ICM-20602` | `CS` / `nCS` | `GPIO5` |
-| `BMP388` | `SDA` / `SDI` | `GPIO21` |
-| `BMP388` | `SCL` / `SCK` | `GPIO22` |
+| `BMP280` | `SDA` / `SDI` | `GPIO21` |
+| `BMP280` | `SCL` / `SCK` | `GPIO22` |
 | `DRV8833` (Motor 1 — CCW) | `AIN2` → `AOUT1` | `GPIO27` → Dây âm (`−`) M1 (dây `+` lên `BAT+`) |
 | `DRV8833` (Motor 2 — CCW) | `AIN1` → `AOUT2` | `GPIO26` → Dây âm (`−`) M2 (dây `+` lên `BAT+`) |
 | `DRV8833` (Motor 3 — CW) | `BIN2` → `BOUT1` | `GPIO32` → Dây âm (`−`) M3 (dây `+` lên `BAT+`) |
@@ -38,20 +38,20 @@ Chân dưới đây khớp với [`include/config.h`](include/config.h).
 
 - **Lưu ý chân `ESP32-WROOM-DA`:** Module dùng nội bộ `GPIO2` và `GPIO25` cho công tắc chuyển mạch 2 ăng-ten PCB (`RTC6603SP`) nên hai chân này không đưa ra ngoài; kênh `PIN_MOTOR_3` đã ánh xạ sang **`GPIO32`** (Pin 8) trong `include/config.h`.
 - **Lưu ý `DRV8833` (`AISEN` / `BISEN`):** Một số module `DRV8833` bán sẵn hàn sẵn điện trở sense (ví dụ `0,2 Ω`) trên `AISEN`/`BISEN`. Vì 2 motor cùng một cầu chia chung chân sense, tổng dòng (`~2,36 A`) sẽ làm ngắt dòng sớm ở `~1 A` (`V_TRIP = 200 mV`). Cần kiểm tra và nối tắt `AISEN`/`BISEN` xuống `GND` (mục 7.3.3 datasheet `DRV8833`).
-- **`BMP388`:** chọn chế độ I2C theo module; `CSB` ở mức `VDDIO` (`3,3 V`) khi cấp nguồn. `SDO` nối `GND` chọn `0x76`, nối `VDDIO` chọn `0x77`; nếu dùng `0x77`, sửa `BARO_I2C_ADDR` trong `include/config.h`. `SDA`/`SCL` cần điện trở kéo lên mức logic `3,3 V` (kiểm tra module đã có sẵn chưa). Tham khảo [datasheet BMP388 của Bosch](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp388-ds001.pdf).
+- **`BMP280`:** chọn chế độ I2C bằng cách nối `CSB` lên `3,3 V` (`VDDIO`). Bắt buộc nối `SDO` xuống `GND` để chọn địa chỉ `0x76` (hoặc nối `3,3 V` để chọn `0x77` và sửa `BARO_I2C_ADDR` trong `include/config.h`); không để hở chân `SDO` trên module `GY-BMP280`. `SDA`/`SCL` cần điện trở kéo lên mức logic `3,3 V` (kiểm tra module đã có sẵn chưa). Tham khảo [datasheet BMP280 của Bosch](../Datasheet/bst-bmp280-ds001.pdf).
 
 ## 3. Sơ đồ nguồn tổng quát
 
 ```text
 Pin LiPo 1S (3,7 V) ── Tụ Low-ESR (470–1000 µF) ── DRV8833 (VM) & Dây (+) 4 Motor 8520
-  └── Buck-Boost 3,3 V (>= 1 A) ── ESP32-WROOM-DA + ICM-20602 + BMP388 + DRV8833 (EEP)
+  └── Buck-Boost 3,3 V (>= 1 A) ── ESP32-WROOM-DA + ICM-20602 + BMP280 + DRV8833 (EEP)
 
 PGND DRV8833 ──┐
                ├── Điểm mass chung sát cực âm pin (Star Ground)
 DGND ESP32 / Cảm biến ──┘
 ```
 
-- Không cấp pin trực tiếp hoặc nguồn `5 V` vào `ESP32-WROOM-DA`, `ICM-20602` hay `BMP388`. Nguồn cấp tới `ESP32` và cảm biến phải giữ ổn định `3,3 V` khi tăng ga đột ngột.
+- Không cấp pin trực tiếp hoặc nguồn `5 V` vào `ESP32-WROOM-DA`, `ICM-20602` hay `BMP280`. Nguồn cấp tới `ESP32` và cảm biến phải giữ ổn định `3,3 V` khi tăng ga đột ngột.
 - Bốn dây dương (`+`) của động cơ đấu vào `BAT+`, bốn dây âm (`−`) nối qua các ngõ ra `AOUT1/2`, `BOUT1/2` của `DRV8833`; xem thêm sơ đồ chi tiết trong [`linhkien.md`](linhkien.md).
 
 ## 4. Build, nạp và chạy lần đầu

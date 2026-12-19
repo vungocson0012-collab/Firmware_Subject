@@ -34,17 +34,17 @@ Dưới đây là danh mục đầy đủ các linh kiện cần thiết cho d�
 
 ---
 
-## 3. Cảm biến áp suất khí quyển (Barometer): Bosch BMP388
+## 3. Cảm biến áp suất khí quyển (Barometer): Bosch BMP280
 Đo áp suất và nhiệt độ không khí để tính độ cao tương đối so với mặt đất, phục vụ chế độ giữ độ cao (`ALT_HOLD`) và tự hạ cánh (`FAILSAFE`).
 
 | Thông số | Giá trị kỹ thuật (Theo cấu hình Firmware) |
 | :--- | :--- |
-| **Tên cảm biến** | **Bosch BMP388** (Digital Pressure Sensor) |
+| **Tên cảm biến** | **Bosch BMP280** (Digital Pressure Sensor) |
 | **Chuẩn giao tiếp** | **I2C Fast Mode @ 400 kHz**, địa chỉ 7-bit **`0x76`** (`BARO_I2C_ADDR`) |
-| **Mã định danh (`CHIP_ID`)** | Thanh ghi `0x00` = **`0x50`** |
-| **Tốc độ xuất dữ liệu (ODR)** | **50 Hz** (`BMP388_ODR_50HZ`, chu kỳ đo `20 ms`) |
-| **Hệ số lấy mẫu bội (OSR)** | Áp suất: **`x8`** (`BMP388_OSR_X8`) \| Nhiệt độ: **`x1`** (`BMP388_OSR_X1`) |
-| **Bộ lọc nhiễu phần cứng (IIR)** | Hệ số lọc **`IIR = 3`** (`BMP388_IIR_3`, giảm nhiễu luồng gió cánh quạt) |
+| **Mã định danh (`CHIP_ID`)** | Thanh ghi `0xD0` = **`0x58`** (hỗ trợ `0x56`/`0x57`/`0x58`/`0x60`) |
+| **Chế độ & tốc độ mẫu** | **Forced Mode**, chu kỳ đo ~`19.5 – 22.5 ms` (**~33–50 Hz** khi đọc bởi `baro_task` 100 Hz) |
+| **Hệ số lấy mẫu bội (OSR)** | Áp suất: **`x8`** (`BMP280_OSR_X8`) \| Nhiệt độ: **`x1`** (`BMP280_OSR_X1`) |
+| **Bộ lọc nhiễu phần cứng (IIR)** | Hệ số lọc **`IIR = 4`** (`BMP280_FILTER_4`, giảm nhiễu luồng gió cánh quạt) |
 | **Điện áp hoạt động** | **3.3V DC** |
 
 ---
@@ -118,12 +118,12 @@ Toàn bộ sơ đồ chân dưới đây khớp chính xác với các định n
 | | `SDO` / `AD0` / `MISO` | **`GPIO 19`** (`PIN_IMU_MISO`) | Dữ liệu từ IMU về ESP32 |
 | | `SDA` / `SDI` / `MOSI` | **`GPIO 23`** (`PIN_IMU_MOSI`) | Dữ liệu từ ESP32 sang IMU |
 | | `CS` / `nCS` | **`GPIO 5`** (`PIN_IMU_CS`) | Chân chọn chip SPI |
-| **Baro BMP388**<br/>*(Giao tiếp I2C0)* | `VCC` / `VIN` | **`3V3`** | Cấp nguồn chuẩn 3.3V |
+| **Baro BMP280**<br/>*(Giao tiếp I2C0)* | `VCC` / `VIN` | **`3V3`** | Cấp nguồn chuẩn 3.3V |
 | | `GND` | **`GND`** | Mass chung hệ thống |
 | | `SDA` / `SDI` | **`GPIO 21`** (`PIN_I2C_SDA`) | Đường dữ liệu I2C |
 | | `SCL` / `SCK` | **`GPIO 22`** (`PIN_I2C_SCL`) | Đường xung nhịp I2C (400 kHz) |
-| | `SDO` *(Chọn địa chỉ)* | **`GND`** | **Nối xuống GND** để cố định địa chỉ I2C là **`0x76`** (`BARO_I2C_ADDR`) |
-| | `CSB` | **`3V3`** *(hoặc để hở)* | Giữ ở mức cao để BMP388 chạy ở chế độ I2C |
+| | `SDO` *(Chọn địa chỉ)* | **`GND`** | **Nối xuống GND** để cố định địa chỉ I2C là **`0x76`** (`BARO_I2C_ADDR`, không để hở) |
+| | `CSB` | **`3V3`** | Nối lên `3V3` để giữ BMP280 ở chế độ I2C |
 | **LED Báo trạng thái** | Cực Dương (`Anode +`) | **`GPIO 14`** (`PIN_IMU_LED`) | Nối qua 1 điện trở hạn dòng `220 Ω – 330 Ω` |
 | | Cực Âm (`Cathode -`) | **`GND`** | Sáng khi đang đo Gyro, nhấp nháy khi lỗi IMU |
 

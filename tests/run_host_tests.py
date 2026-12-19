@@ -19,7 +19,7 @@ SUITES = {
     "imu": ([], ["moving_calibration", "stationary_calibration", "noisy_calibration",
                  "accel_motion", "zero_sample", "bus_error", "low_g", "recover_filter"]),
     "pid": ([], ["reset_no_kick", "climb_seed"]),
-    "baro": ([], ["no_samples", "normal", "bus_error", "invalid_pressure", "nan"]),
+    "baro": ([], ["no_samples", "normal", "bus_error", "invalid_pressure", "nan", "datasheet_example"]),
 }
 
 def run(args):
